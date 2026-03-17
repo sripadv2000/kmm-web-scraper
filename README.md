@@ -2,6 +2,14 @@
 
 Extracts business information (name, description, industry, services) from a website URL.
 
+## Strategy
+
+The scraper prioritizes structured data (JSON-LD) because it is standardized and widely used for SEO. If structured data is incomplete or missing, the scraper falls back to OpenGraph and meta tags. As a last resort it analyzes visible text content to extract a sufficiently long description.
+
+If services are still missing, the function scans page headings (H2, H3) for keywords like "service", "solution", or "offer" to identify likely service items.
+
+This layered strategy provides reliable extraction while remaining compatible with the constraint of using native fetch without browser automation.
+
 ## What It Does
 
 ```typescript

@@ -14,7 +14,7 @@ export interface BusinessInfo {
 /**
  * Main function: Extracts business information from a website URL
  * 
- * Strategy: JSON-LD → OpenGraph → Visible Text
+ * Strategy: JSON-LD -> OpenGraph -> Visible Text
  * Never throws. Always returns BusinessInfo with extraction notes.
  */
 export async function scrapeBusinessInfo(url: string): Promise<BusinessInfo> {
@@ -30,27 +30,22 @@ export async function scrapeBusinessInfo(url: string): Promise<BusinessInfo> {
   try {
     // Step 1: Normalize URL
     const normalizedUrl = normalizeUrl(url);
-    console.log(`[INFO] Fetching: ${normalizedUrl}`);
 
     // Step 2: Fetch HTML with timeout
     const html = await fetchWithTimeout(normalizedUrl, 5000);
-    console.log(`[INFO] Successfully fetched ${html.length} characters`);
 
     // Step 3: Parse HTML
     const root = parse(html);
 
     // Step 4: Try JSON-LD extraction (most reliable)
-    console.log('[INFO] Attempting JSON-LD extraction...');
     const jsonLdResult = extractFromJsonLd(root);
     if (isValidBusinessInfo(jsonLdResult)) {
       Object.assign(result, jsonLdResult);
       result.extractionNotes = 'Successfully extracted from JSON-LD structured data.';
-      console.log('[SUCCESS] JSON-LD extraction complete');
       return result;
     }
 
     // Step 5: Fallback to OpenGraph + Meta tags
-    console.log('[INFO] JSON-LD incomplete, trying OpenGraph/meta tags...');
     const ogResult = extractFromOpenGraph(root);
     if (ogResult.businessName || ogResult.description) {
       Object.assign(result, ogResult);
@@ -59,7 +54,6 @@ export async function scrapeBusinessInfo(url: string): Promise<BusinessInfo> {
 
     // Step 6: Fallback to visible text for description
     if (!result.description || result.description.split(' ').length < 40) {
-      console.log('[INFO] Description incomplete, extracting from visible text...');
       const textResult = extractFromVisibleText(root);
       if (textResult.description && textResult.description.split(' ').length >= 40) {
         result.description = textResult.description;
@@ -67,16 +61,22 @@ export async function scrapeBusinessInfo(url: string): Promise<BusinessInfo> {
       }
     }
 
-    // Step 7: Validate result and set final notes
+    // Step 7: Try to extract services from headings if missing
+    if (result.services.length < 2) {
+      const headingServices = extractServicesFromHeadings(root);
+      if (headingServices.length > 0) {
+        result.services = headingServices;
+      }
+    }
+
+    // Step 8: Validate result and set final notes
     validateAndNoteResult(result);
 
-    console.log('[INFO] Extraction complete');
     return result;
   } catch (error) {
-    // Catch all errors gracefully
+    // Catch all errors
     const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
     result.extractionNotes = `Error during extraction: ${errorMessage}`;
-    console.error(`[ERROR] ${errorMessage}`);
     return result;
   }
 }
@@ -118,8 +118,6 @@ async function fetchWithTimeout(
   }, timeoutMs);
 
   try {
-    console.log(`[DEBUG] Initiating fetch with ${timeoutMs}ms timeout`);
-
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
@@ -168,28 +166,35 @@ function extractFromJsonLd(root: HTMLElement): Partial<BusinessInfo> {
         const businessInfo = parseJsonLdData(jsonData);
 
         if (businessInfo.businessName || businessInfo.description) {
-          console.log('[DEBUG] Valid JSON-LD data found');
           return businessInfo;
         }
       } catch (parseError) {
-        console.log('[DEBUG] JSON-LD parse error, continuing to next script');
+        // Malformed JSON-LD, continue to next script
         continue;
       }
     }
 
-    console.log('[DEBUG] No valid JSON-LD found');
     return {};
   } catch (error) {
-    console.log('[DEBUG] JSON-LD extraction error:', error instanceof Error ? error.message : 'unknown');
     return {};
   }
 }
 
 /**
- * Parse JSON-LD data object
+ * Parse JSON-LD data object, including support for @graph wrapper
  */
 function parseJsonLdData(data: any): Partial<BusinessInfo> {
   const result: Partial<BusinessInfo> = {};
+
+  // Handle @graph wrapper (common in structured data)
+  if (data['@graph'] && Array.isArray(data['@graph'])) {
+    for (const node of data['@graph']) {
+      const parsed = parseJsonLdData(node);
+      if (parsed.businessName || parsed.description) {
+        return parsed;
+      }
+    }
+  }
 
   // Extract business name
   if (data.name) {
@@ -302,10 +307,8 @@ function extractFromOpenGraph(root: HTMLElement): Partial<BusinessInfo> {
       }
     }
 
-    console.log('[DEBUG] OpenGraph extraction complete');
     return result;
   } catch (error) {
-    console.log('[DEBUG] OpenGraph extraction error:', error instanceof Error ? error.message : 'unknown');
     return result;
   }
 }
@@ -334,16 +337,41 @@ function extractFromVisibleText(root: HTMLElement): Partial<BusinessInfo> {
 
     if (bestDescription) {
       result.description = bestDescription;
-      console.log(`[DEBUG] Found ${bestWordCount}-word paragraph from visible text`);
-    } else {
-      console.log('[DEBUG] No qualifying paragraphs found (need 40+ words)');
     }
 
     return result;
   } catch (error) {
-    console.log('[DEBUG] Visible text extraction error:', error instanceof Error ? error.message : 'unknown');
     return result;
   }
+}
+
+/**
+ * Extract services from page headings as fallback
+ */
+function extractServicesFromHeadings(root: HTMLElement): string[] {
+  const services: string[] = [];
+
+  try {
+    const headings = root.querySelectorAll('h2, h3');
+
+    for (const heading of headings) {
+      const text = heading.text.trim();
+
+      // Look for headings that contain service-related keywords
+      if (/service|solution|offer|feature|product|capability|expertise/i.test(text)) {
+        if (text.length > 3 && text.length < 100) {
+          services.push(text);
+        }
+      }
+
+      // Stop if we have enough services
+      if (services.length >= 2) break;
+    }
+  } catch (error) {
+    // Silently fail if heading extraction doesn't work
+  }
+
+  return services;
 }
 
 /**
