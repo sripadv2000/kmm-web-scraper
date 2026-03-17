@@ -1,0 +1,30 @@
+{
+  "name": "kmm-tech-scraper",
+  "version": "1.0.0",
+  "description": "Business information scraper for KMM Tech",
+  "main": "dist/scrapeBusinessInfo.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node scrapeBusinessInfo.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "keywords": [
+    "scraper",
+    "business",
+    "extraction"
+  ],
+  "author": "Sripad",
+  "license": "MIT",
+  "dependencies": {
+    "node-html-parser": "^6.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.0.0",
+    "vitest": "^0.34.0"
+  }
+}
